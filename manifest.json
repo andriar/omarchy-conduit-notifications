@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.andriar.conduit-notifications",
+  "name": "Conduit Notifications",
+  "version": "0.1.0",
+  "author": "andriar",
+  "license": "MIT",
+  "description": "The notifications of the last 24 hours in the Omarchy bar: unread count, search, and a Do not disturb switch.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Conduit Notifications",
+    "description": "Read back the notifications of the last 24 hours.",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

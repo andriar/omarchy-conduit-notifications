@@ -1,0 +1,53 @@
+{
+  "title": "Notifikasi",
+  "title.unread": {
+    "other": "Notifikasi, %1 belum dibaca"
+  },
+  "unread": "belum dibaca",
+  "all.read": "Semua sudah dibaca",
+  "bar.unread": {
+    "other": "%1 belum dibaca"
+  },
+  "bar.none": "Tidak ada notifikasi baru",
+  "bar.dnd": "jangan ganggu aktif",
+  "loading": "Membaca notifikasi…",
+  "empty": "Tidak ada notifikasi",
+  "empty.hint": "Notifikasi baru disimpan di sini hingga 24 jam.",
+  "error": "Notifikasi tidak bisa dibaca",
+  "error.hint": "Pastikan file riwayat bisa dibuka, lalu coba lagi.",
+  "error.format": "Format history.json tidak dikenali",
+  "error.open": "history.json tidak bisa dibuka",
+  "retry": "Coba lagi",
+  "nomatch": "Tidak ditemukan",
+  "nomatch.hint": "Tidak ada yang berisi “%1”.",
+  "search": "Cari notifikasi",
+  "tip.search": "Cari (/)",
+  "tip.search.close": "Tutup pencarian (Esc)",
+  "tip.clear.all": "Bersihkan semua",
+  "tip.clear": "Bersihkan (x)",
+  "tip.clear.stack": "Bersihkan semua dari %1",
+  "tip.more": "Tampilkan semua",
+  "tip.less": "Ringkas",
+  "section.attention": "Perlu perhatian",
+  "section.today": "Hari ini",
+  "section.yesterday": "Kemarin",
+  "section.earlier": "Sebelumnya",
+  "stack.new": "%1, %2 baru",
+  "stack.open": "Terbaru di atas",
+  "system": "Sistem",
+  "redacted.title": "Kode verifikasi",
+  "redacted.body": "Omarchy tidak menyimpan kodenya.",
+  "untitled": "Tanpa judul",
+  "notopen": "%1 tidak sedang terbuka",
+  "cleared": {
+    "other": "%1 notifikasi dibersihkan"
+  },
+  "undo": "Urungkan",
+  "dnd": "Jangan ganggu",
+  "dnd.on": "Hanya peringatan sistem dan kode yang tetap muncul.",
+  "dnd.off": "Popup aktif.",
+  "dnd.fail": "Jangan ganggu tidak bisa diubah.",
+  "age.now": "baru",
+  "age.minutes": "%1 mnt",
+  "age.hours": "%1 jam"
+}
