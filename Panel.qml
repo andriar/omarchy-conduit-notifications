@@ -44,7 +44,7 @@ Panel {
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
-  readonly property color dim: Qt.darker(foreground, 1.55)
+  readonly property color dim: Qt.tint(Commons.Color.background, Qt.alpha(foreground, 0.65))
   readonly property string fontFamily: "Adwaita Sans"
 
   readonly property string i18nDir: String(Qt.resolvedUrl("i18n")).replace(/^qs:\/\//, "")
@@ -179,8 +179,9 @@ Panel {
 
   Process {
     id: dndSwitch
-    onExited: function(exitCode) { root.dndFailed = exitCode !== 0; quietFile.reread() }
+    onExited: function(exitCode) { root.dndFailed = exitCode !== 0; if (root.dndFailed) failTimer.restart(); quietFile.reread() }
   }
+  Timer { id: failTimer; interval: 5000; onTriggered: root.dndFailed = false }
 
   // Ages move on while someone looks at them; a closed popup runs no timer.
   Timer { interval: 30000; repeat: true; running: root.opened; onTriggered: root.collect() }
@@ -228,8 +229,8 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    padding: Style.space(24)
-    contentWidth: panel.fittedContentWidth(Style.space(432))
+    padding: Style.space(15)
+    contentWidth: panel.fittedContentWidth(Style.space(351))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(552))
 
     content: PanelKeyCatcher {
@@ -240,7 +241,7 @@ Panel {
       onCloseRequested: root.searching ? root.stopSearch() : root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
-        if (blank.kind === "error" && blank.visible) { blank.actionFocused = true; return }
+        if (blank.kind === "error" && blank.needed) { blank.actionFocused = true; return }
         var item = root.items[Model.indexOf(root.items, root.cursor)]
         if (dy === 0) { root.fold(item, dx > 0); return }
         var next = Model.step(root.items, root.cursor, dy)
@@ -248,7 +249,7 @@ Panel {
         root.cursor = next
         list.reveal()
       }
-      onActivateRequested: blank.visible ? blank.activate() : root.activate(root.items[Model.indexOf(root.items, root.cursor)])
+      onActivateRequested: blank.needed ? blank.activate() : root.activate(root.items[Model.indexOf(root.items, root.cursor)])
       onDeleteRequested: { root.clearItem(root.items[Model.indexOf(root.items, root.cursor)]); Qt.callLater(list.reveal) }
       onTextKey: function(t) {
         if (t === "/" && root.kept.length > 0) root.startSearch()
@@ -258,17 +259,18 @@ Panel {
       Column {
         id: column
         width: parent.width
-        spacing: Style.space(18)
+        spacing: Style.space(12)
 
         Item {
           id: header
           width: parent.width
-          height: Style.space(36)
+          height: Style.space(33)
 
           Text {
             id: title
             visible: !root.searching
             anchors.left: parent.left
+            anchors.leftMargin: Style.space(3)
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: strings.t("title")
@@ -280,42 +282,36 @@ Panel {
             Accessible.name: root.unread > 0
               ? strings.tn("title.unread", root.unread).arg(Commons.I18n.formatNumber(root.unread)) : text
           }
-          ConduitDotNumeral {
-            id: count
-            visible: !root.searching && !blank.visible && root.unread > 0
-            anchors.left: title.right
-            anchors.leftMargin: Style.space(12)
-            anchors.verticalCenter: parent.verticalCenter
-            slots: String(root.unread).length
-            pitch: Style.space(5)
-            lit: root.foreground
-            text: String(root.unread)
-          }
           Text {
-            visible: !root.searching && !blank.visible
-            anchors.left: count.visible ? count.right : title.right
-            anchors.leftMargin: Style.space(12)
-            anchors.verticalCenter: parent.verticalCenter
+            visible: !root.searching && !blank.needed
+            anchors.left: title.right
+            anchors.leftMargin: Style.space(9)
+            anchors.right: buttons.left
+            anchors.baseline: title.baseline
             textFormat: Text.PlainText
-            text: root.unread > 0 ? strings.t("unread") : strings.t("all.read")
+            elide: Text.ElideRight
+            text: root.unread > 0 ? strings.tn("bar.unread", root.unread).arg(Commons.I18n.formatNumber(root.unread)) : strings.t("all.read")
             color: root.dim
             font.family: root.fontFamily
-            font.pixelSize: Style.font.body
+            font.pixelSize: Style.font.subtitle
           }
 
           ConduitField {
             id: field
             visible: root.searching
             anchors.left: parent.left
-            anchors.right: closeSearch.left
+            anchors.right: buttons.left
             anchors.rightMargin: Style.space(6)
             anchors.verticalCenter: parent.verticalCenter
             height: parent.height
+            radius: height / 2
+            leftPadding: Style.space(18) * 2
+            rightPadding: Style.space(15) * 2
             placeholderText: strings.t("search")
             Accessible.name: placeholderText
             maximumLength: 200
             font.family: root.fontFamily
-            font.pixelSize: Style.font.body
+            font.pixelSize: Style.font.subtitle
             foreground: root.foreground
             onVisibleChanged: if (visible) { text = ""; forceActiveFocus() } else keys.forceActiveFocus()
             onTextChanged: if (root.searching) root.query = text
@@ -328,79 +324,103 @@ Panel {
               root.cursor = Model.step(root.items, "", 1)
               list.reveal()
             }
-          }
-          ConduitIconButton {
-            id: closeSearch
-            visible: root.searching
-            anchors.right: parent.right
-            anchors.rightMargin: -(width - Style.space(18)) / 2
-            anchors.verticalCenter: parent.verticalCenter
-            icon: "close"
-            tooltipText: strings.t("tip.search.close")
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            onClicked: root.stopSearch()
+
+            ConduitIcon {
+              x: Style.space(12)
+              anchors.verticalCenter: parent.verticalCenter
+              name: "search"
+              color: root.dim
+            }
+            ConduitIconButton {
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(3)
+              anchors.verticalCenter: parent.verticalCenter
+              size: Style.space(26)
+              icon: "close"
+              tooltipText: strings.t("tip.search.close")
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              onClicked: root.stopSearch()
+            }
           }
 
-          ConduitIconButton {
-            id: clearAll
-            visible: !root.searching && !blank.visible
+          Row {
+            id: buttons
             anchors.right: parent.right
-            anchors.rightMargin: -(width - Style.space(18)) / 2
             anchors.verticalCenter: parent.verticalCenter
-            icon: "trash"
-            tooltipText: strings.t("tip.clear.all")
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            onClicked: { root.cursor = ""; root.clear(root.kept) }
-          }
-          ConduitIconButton {
-            visible: clearAll.visible
-            anchors.right: clearAll.left
-            anchors.rightMargin: Style.space(6)
-            anchors.verticalCenter: parent.verticalCenter
-            icon: "search"
-            tooltipText: strings.t("tip.search")
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            onClicked: root.startSearch()
+            spacing: Style.space(3)
+
+            ConduitIconButton {
+              visible: !root.searching && !blank.needed
+              icon: "search"
+              tooltipText: strings.t("tip.search")
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              onClicked: root.startSearch()
+            }
+            // Always here, also with an empty list: it is a setting, not something done to the list.
+            ConduitIconButton {
+              icon: root.dnd ? "bell-off" : "bell"
+              active: root.dnd
+              tooltipText: strings.t("dnd") + ". " + strings.t(root.dnd ? "dnd.on" : "dnd.off")
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              onClicked: root.toggleDnd()
+            }
+            ConduitIconButton {
+              visible: !root.searching && !blank.needed
+              icon: "trash"
+              tooltipText: strings.t("tip.clear.all")
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              onClicked: { root.cursor = ""; root.clear(root.kept) }
+            }
           }
         }
 
-        ConduitEmptyState {
-          id: blank
-          onVisibleChanged: actionFocused = false
-          visible: !root.ready || root.failure !== "" || root.kept.length === 0
+        Item {
+          visible: blank.needed || nomatch.needed
           width: parent.width
-          kind: !root.ready ? "loading" : root.failure !== "" ? "error" : "empty"
-          icon: kind === "error" ? "question" : "bell"
-          title: strings.t(kind)
-          hint: kind === "error" ? strings.t("error.hint") + "\n\n" + root.failure : strings.t("empty.hint")
-          actionText: kind === "error" ? strings.t("retry") : ""
-          ambient: root.opened
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          onAction: root.retry()
-        }
-        ConduitEmptyState {
-          visible: !blank.visible && root.items.length === 0
-          width: parent.width
-          icon: "search"
-          title: strings.t("nomatch")
-          hint: strings.t("nomatch.hint").replace("%1", function() { return root.query.trim() })
-          foreground: root.foreground
-          fontFamily: root.fontFamily
+          height: blank.needed ? blank.implicitHeight : nomatch.implicitHeight
+
+          ConduitSurface { anchors.fill: parent; foreground: root.foreground }
+          ConduitEmptyState {
+            id: blank
+            onVisibleChanged: actionFocused = false
+            readonly property bool needed: !root.ready || root.failure !== "" || root.kept.length === 0
+            visible: needed
+            width: parent.width
+            kind: !root.ready ? "loading" : root.failure !== "" ? "error" : "empty"
+            glyph: kind === "error" ? "!" : "0"
+            glyphColor: kind === "error" ? root.urgent : root.foreground
+            title: strings.t(kind)
+            hint: kind === "error" ? strings.t("error.hint") + "\n\n" + root.failure : strings.t("empty.hint")
+            actionText: kind === "error" ? strings.t("retry") : ""
+            ambient: root.opened
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            onAction: root.retry()
+          }
+          ConduitEmptyState {
+            id: nomatch
+            readonly property bool needed: !blank.needed && root.items.length === 0
+            visible: needed
+            width: parent.width
+            glyph: "0"
+            title: strings.t("nomatch")
+            hint: strings.t("nomatch.hint").replace("%1", function() { return root.query.trim() })
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+          }
         }
 
         Flickable {
           id: list
-          visible: !blank.visible && root.items.length > 0
-          // The hover fill reaches 12 px past the text, so the list does too.
-          x: -Style.space(12)
-          width: parent.width + Style.space(24)
-          // What the header, the footer and the gaps leave of the popup.
-          readonly property real room: Style.space(504) - header.height - footer.implicitHeight - 2 * column.spacing
-            - (undoRow.visible ? undoRow.height + column.spacing : 0)
+          visible: !blank.needed && root.items.length > 0
+          width: parent.width
+          // What the header and the message below leave of the popup.
+          readonly property real room: Style.space(522) - header.height - column.spacing
+            - (strip.visible ? strip.height + column.spacing : 0)
           height: fitted
           contentWidth: width
           contentHeight: stack.implicitHeight
@@ -413,8 +433,8 @@ Panel {
             if (stack.implicitHeight <= room) { fitted = stack.implicitHeight; return }
             var best = 0
             for (var i = 0; i < repeater.count; i++) {
-              var row = repeater.itemAt(i)
-              if (row && !row.label && row.y + row.height <= room) best = row.y + row.height
+              var slot = repeater.itemAt(i)
+              if (slot && !slot.label && slot.y + slot.height <= room) best = slot.y + slot.height
             }
             // One very long message can be taller than the list.
             fitted = best > room / 2 ? best : room
@@ -422,12 +442,12 @@ Panel {
           function refit() { Qt.callLater(fit) }
           onRoomChanged: refit()
           function reveal() {
-            var row = repeater.itemAt(Model.indexOf(root.items, root.cursor))
-            if (!row) return
+            var slot = repeater.itemAt(Model.indexOf(root.items, root.cursor))
+            if (!slot) return
             // The first row brings its section label along.
-            var top = Model.step(root.items, root.cursor, -1) === root.cursor ? 0 : row.y
+            var top = Model.step(root.items, root.cursor, -1) === root.cursor ? 0 : slot.y
             if (top < contentY) contentY = top
-            else if (row.y + row.height > contentY + height) contentY = Math.min(row.y, row.y + row.height - height)
+            else if (slot.y + slot.height > contentY + height) contentY = Math.min(slot.y, slot.y + slot.height - height)
           }
 
           Column {
@@ -447,33 +467,33 @@ Panel {
                 readonly property var item: root.items[index] || ({ type: "section", id: "", name: "", ts: 0 })
                 readonly property bool label: item.type === "section"
                 readonly property bool group: item.type === "group"
+                readonly property bool child: item.depth > 0
                 readonly property bool selected: !label && root.cursor === item.id
                 readonly property bool hot: !label && (rowHover.hovered || selected)
                 readonly property bool open: !label && !group && root.full[item.id] === true
-                // Where the text starts: a mark takes 24 px, rows of a stack sit 24 px further in.
-                readonly property int indent: Style.space(12) + Style.space(24) * (1 + (item.depth || 0))
+                readonly property string mark: label || child ? "" : Model.iconFor(group ? item.latest : item)
 
                 width: stack.width
-                height: label ? (index === 0 ? Style.space(24) : Style.space(42))
-                  : Math.max(Style.space(48), texts.implicitHeight + Style.space(12))
+                height: label ? (index === 0 ? Style.space(24) : Style.space(36))
+                  : Math.max(Style.space(42), texts.implicitHeight + Style.space(12))
 
                 ConduitSectionLabel {
                   visible: row.label
-                  x: Style.space(12)
+                  x: Style.space(3)
                   anchors.bottom: parent.bottom
                   text: row.label && row.item.name ? strings.t("section." + row.item.name) : ""
                   foreground: root.foreground
                   font.family: root.fontFamily
                 }
 
-                Rectangle {
+                ConduitSurface {
                   visible: !row.label
                   anchors.fill: parent
-                  radius: Style.space(12)
-                  color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, row.hot ? 0.07 : 0)
-                  border.width: row.selected ? 2 : 0
-                  border.color: root.foreground
-                  Behavior on color { ColorAnimation { duration: Style.duration(90) } }
+                  first: row.item.first === true
+                  last: row.item.last === true
+                  hot: row.hot
+                  selected: row.selected
+                  foreground: root.foreground
                 }
 
                 HoverHandler { id: rowHover }
@@ -484,31 +504,35 @@ Panel {
                   onClicked: root.activate(row.item)
                 }
 
+                // Who sent it: a drawing for the kinds we know, else the first letter of the name.
                 Item {
-                  visible: !row.label
-                  anchors.left: parent.left
-                  anchors.leftMargin: row.indent - Style.space(24)
+                  id: icon
+                  visible: row.mark !== ""
+                  x: Style.space(12)
                   anchors.verticalCenter: parent.verticalCenter
-                  width: Style.space(12)
+                  width: Style.space(17)
                   height: width
 
-                  ConduitStatusLED {
-                    anchors.fill: parent
-                    visible: row.item.fault === true
-                    size: parent.width
-                    ink: root.foreground
-                    signal: root.urgent
-                    state_: "fault"
-                    ambient: root.opened && visible
-                  }
-                  ConduitDotIcon {
+                  ConduitIcon {
                     anchors.centerIn: parent
-                    visible: row.group
-                    name: row.item.expanded ? "chevron-down" : "chevron-right"
-                    small: true
-                    pitch: 2
-                    lit: root.dim
-                    unlit: "transparent"
+                    visible: row.mark.length > 1
+                    name: visible ? row.mark : "info"
+                    color: row.item.fault === true ? root.urgent : root.dim
+                  }
+                  Rectangle {
+                    anchors.fill: parent
+                    visible: row.mark.length === 1
+                    radius: Style.space(5)
+                    color: Qt.alpha(root.foreground, 0.16)
+                    Text {
+                      anchors.centerIn: parent
+                      textFormat: Text.PlainText
+                      text: row.mark
+                      color: root.foreground
+                      font.family: root.fontFamily
+                      font.pixelSize: Math.round(parent.height * 0.62)
+                      font.weight: Font.DemiBold
+                    }
                   }
                 }
 
@@ -516,23 +540,30 @@ Panel {
                   id: texts
                   visible: !row.label
                   anchors.left: parent.left
-                  anchors.leftMargin: row.indent
-                  anchors.right: side.left
+                  anchors.leftMargin: icon.x + icon.width + Style.space(12)
+                  anchors.right: parent.right
                   anchors.rightMargin: Style.space(12)
                   anchors.verticalCenter: parent.verticalCenter
 
                   Item {
+                    id: top
                     width: parent.width
                     height: name.implicitHeight
+                    // The buttons take the place of the time, so the text below never moves.
+                    readonly property real rest: width - side.width - Style.space(9)
+                    readonly property real room: row.hot ? Math.min(rest, width - tools.width) : rest
+
                     Text {
                       id: name
                       textFormat: Text.PlainText
-                      width: Math.min(implicitWidth, parent.width - (number.visible ? number.implicitWidth + Style.space(6) : 0))
+                      width: Math.min(implicitWidth, top.room - (number.visible ? number.implicitWidth + Style.space(6) : 0))
+                      wrapMode: row.open ? Text.Wrap : Text.NoWrap
+                      maximumLineCount: row.open ? 5 : 1
                       elide: Text.ElideRight
                       text: row.label ? "" : row.group ? row.item.label : root.titleOf(row.item)
                       color: root.foreground
                       font.family: root.fontFamily
-                      font.pixelSize: Style.font.body
+                      font.pixelSize: Style.font.subtitle
                       font.weight: row.item.fresh ? Font.DemiBold : Font.Normal
                     }
                     Text {
@@ -547,78 +578,86 @@ Panel {
                         : Commons.I18n.formatNumber(row.item.count)
                       color: root.dim
                       font.family: root.fontFamily
-                      font.pixelSize: Style.font.bodySmall
+                      font.pixelSize: Style.font.body
+                    }
+                    Item {
+                      id: side
+                      visible: !row.hot
+                      anchors.right: parent.right
+                      height: parent.height
+                      width: age.implicitWidth + (row.item.fresh ? Style.space(12) : 0)
+                      Rectangle {
+                        visible: row.item.fresh === true
+                        anchors.verticalCenter: age.verticalCenter
+                        width: Style.space(6)
+                        height: width
+                        radius: width / 2
+                        color: root.foreground
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: strings.t("unread")
+                      }
+                      Text {
+                        id: age
+                        anchors.right: parent.right
+                        y: name.baselineOffset - baselineOffset
+                        textFormat: Text.PlainText
+                        text: row.label ? "" : root.ageOf(row.item.ts)
+                        color: row.item.fresh ? root.foreground : root.dim
+                        font.family: root.fontFamily
+                        font.pixelSize: Style.font.body
+                      }
                     }
                   }
                   Text {
                     id: detail
                     visible: text !== ""
                     textFormat: Text.PlainText
-                    width: parent.width
+                    width: parent.width - (row.group ? Style.space(24) : 0)
                     wrapMode: row.group ? Text.NoWrap : Text.Wrap
                     maximumLineCount: row.group ? 1 : row.open ? 200 : 2
                     elide: Text.ElideRight
                     text: row.label ? "" : root.detailOf(row.item)
                     color: root.missing !== "" && root.missing === row.item.id ? root.foreground : root.dim
                     font.family: root.fontFamily
-                    font.pixelSize: Style.font.bodySmall
+                    font.pixelSize: Style.font.body
                   }
                 }
 
-                Item {
-                  id: side
-                  visible: !row.label
+                // A stack opens; its arrow always sits in the same column.
+                ConduitIcon {
+                  visible: row.group
                   anchors.right: parent.right
-                  anchors.rightMargin: Style.space(12)
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: Style.space(66)
-                  height: Style.space(36)
+                  anchors.rightMargin: Style.space(9)
+                  anchors.bottom: parent.bottom
+                  anchors.bottomMargin: Style.space(6)
+                  size: Style.space(15)
+                  name: row.item.expanded ? "chevron-down" : "chevron-right"
+                  color: root.dim
+                }
 
-                  Text {
-                    visible: !row.hot
-                    anchors.right: dot.left
-                    anchors.rightMargin: Style.space(6)
-                    anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText
-                    text: row.label ? "" : root.ageOf(row.item.ts)
-                    color: root.dim
-                    font.family: root.fontFamily
-                    font.pixelSize: Style.font.bodySmall
+                Row {
+                  id: tools
+                  visible: row.hot
+                  anchors.right: parent.right
+                  anchors.rightMargin: Style.space(6)
+                  anchors.top: parent.top
+                  anchors.topMargin: Style.space(3)
+                  ConduitIconButton {
+                    visible: !row.group && (row.open || detail.truncated || name.implicitWidth > top.rest)
+                    size: Style.space(22)
+                    icon: row.open ? "chevron-up" : "chevron-down"
+                    tooltipText: strings.t(row.open ? "tip.less" : "tip.more")
+                    foreground: root.foreground
+                    fontFamily: root.fontFamily
+                    onClicked: root.fold(row.item, !row.open)
                   }
-                  Rectangle {
-                    id: dot
-                    visible: !row.hot
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Style.space(6)
-                    height: width
-                    radius: width / 2
-                    color: row.item.fresh ? root.foreground : "transparent"
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: row.item.fresh ? strings.t("unread") : ""
-                  }
-
-                  Row {
-                    visible: row.hot
-                    anchors.right: parent.right
-                    anchors.rightMargin: -(clearOne.width - Style.space(18)) / 2
-                    anchors.verticalCenter: parent.verticalCenter
-                    ConduitIconButton {
-                      visible: !row.group && (row.open || detail.truncated)
-                      icon: row.open ? "chevron-up" : "chevron-down"
-                      tooltipText: strings.t(row.open ? "tip.less" : "tip.more")
-                      foreground: root.foreground
-                      fontFamily: root.fontFamily
-                      onClicked: root.fold(row.item, !row.open)
-                    }
-                    ConduitIconButton {
-                      id: clearOne
-                      icon: "close"
-                      tooltipText: row.group ? strings.t("tip.clear.stack").replace("%1", function() { return row.item.label }) : strings.t("tip.clear")
-                      foreground: root.foreground
-                      fontFamily: root.fontFamily
-                      onClicked: root.clearItem(row.item)
-                    }
+                  ConduitIconButton {
+                    size: Style.space(22)
+                    icon: "close"
+                    tooltipText: row.group ? strings.t("tip.clear.stack").replace("%1", function() { return row.item.label }) : strings.t("tip.clear")
+                    foreground: root.foreground
+                    fontFamily: root.fontFamily
+                    onClicked: root.clearItem(row.item)
                   }
                 }
               }
@@ -633,43 +672,48 @@ Panel {
             radius: width / 2
             height: Math.max(Style.space(24), list.height * list.visibleArea.heightRatio)
             y: list.contentHeight > list.height ? (list.height - height) * list.contentY / (list.contentHeight - list.height) : 0
-            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.24)
+            color: Qt.alpha(root.foreground, 0.24)
           }
         }
 
+        // What just happened: a setting that did not take, or what Undo brings back.
         Item {
-          id: undoRow
-          visible: root.cleared.length > 0
+          id: strip
+          visible: root.dndFailed || root.cleared.length > 0
           width: parent.width
-          height: Style.space(36)
+          height: Style.space(30)
+
+          ConduitIcon {
+            id: stripMark
+            visible: root.dndFailed
+            x: Style.space(3)
+            anchors.verticalCenter: parent.verticalCenter
+            name: "alert"
+            color: root.urgent
+          }
           Text {
-            anchors.left: parent.left
+            anchors.left: stripMark.visible ? stripMark.right : parent.left
+            anchors.leftMargin: stripMark.visible ? Style.space(9) : Style.space(3)
+            anchors.right: undoButton.visible ? undoButton.left : parent.right
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
-            text: strings.tn("cleared", root.cleared.length).arg(Commons.I18n.formatNumber(root.cleared.length))
-            color: root.dim
+            elide: Text.ElideRight
+            text: root.dndFailed ? strings.t("dnd.fail")
+              : strings.tn("cleared", root.cleared.length).arg(Commons.I18n.formatNumber(root.cleared.length))
+            color: root.dndFailed ? root.foreground : root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.body
           }
           ConduitButton {
+            id: undoButton
+            visible: root.cleared.length > 0
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            height: parent.height
             text: strings.t("undo")
             foreground: root.foreground
             fontFamily: root.fontFamily
             onClicked: root.undo()
           }
-        }
-
-        ConduitToggleRow {
-          id: footer
-          width: parent.width
-          title: strings.t("dnd")
-          subtitle: strings.t(root.dndFailed ? "dnd.fail" : root.dnd ? "dnd.on" : "dnd.off")
-          checked: root.dnd
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          onToggled: root.toggleDnd()
         }
       }
     }

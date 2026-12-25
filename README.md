@@ -2,14 +2,15 @@
 
 The notifications of the last 24 hours in the [Omarchy](https://omarchy.org) bar, in the Conduit Dot design. Omarchy shows a notification once; this lets you read it again.
 
-<p align="center"><img src="docs/list.png" alt="The Notifications popup: a system alert that needs attention first, then today's and yesterday's notifications stacked by app, and a Do not disturb switch" width="420"></p>
+<p align="center"><img src="docs/list.png" alt="The Notifications popup: a system alert that needs attention first, then today's and yesterday's notifications stacked by app, with search, Do not disturb and clear buttons at the top" width="380"></p>
 
 ## Features
 - A bell in the bar: outline when nothing is new, filled with a dot when something is unread, crossed out while Do not disturb is on.
 - System alerts come first, then today and yesterday. Two or more notifications from one app, or one website, share a stack.
+- Every sender has a mark: a drawing for chat, mail, calendar and other common kinds, else its first letter.
 - Click a notification to go to the window that sent it. Long messages open in place.
 - Search, clear one, a stack or all, and undo until the popup closes.
-- A Do not disturb switch, also on right click of the bell.
+- Do not disturb: the bell button at the top of the popup, or a right click on the bell in the bar.
 - Keys: Up, Down, Enter (go to the app, or open the stack), Right and Left (show all, show less), `x` or Delete (clear), `u` undo, `/` search, Esc.
 - English and Indonesian.
 
