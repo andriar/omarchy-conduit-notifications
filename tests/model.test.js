@@ -4,7 +4,7 @@ const fs = require("node:fs")
 const path = require("node:path")
 // Model.js is a QML library; its pragma line is not JavaScript.
 const src = fs.readFileSync(path.join(__dirname, "../Model.js"), "utf8").replace(/^\.pragma.*$/m, "")
-const M = new Function(src + "; return { parse, quiet, plain, toRow, collect, memory, serialise, kept, hide, unhide, markRead, unread, layout, step, afterClear, age, findWindow, dayOf, iconFor, KINDS }")()
+const M = new Function(src + "; return { parse, quiet, plain, toRow, collect, memory, serialise, kept, hide, unhide, markRead, unread, layout, step, afterClear, age, findWindow, findApp, dayOf, iconFor, KINDS }")()
 
 const now = new Date(2026, 0, 15, 14, 20).getTime() / 1000
 const raw = (key, app, min, more = {}) => ({ key, app, source: app, summary: "T " + key, body: "B " + key, urgency: 1, ts: now - min * 60, closed_ts: now - min * 60, ...more })
@@ -129,4 +129,15 @@ test("the sender's window", () => {
   assert.strictEqual(find([w("$(x)", "slack")], "Slack"), "")
   assert.strictEqual(find([w("0x1", "foot")], "東"), "")
   assert.strictEqual(M.findWindow("nope", M.toRow(raw("x", "Slack", 1))), "")
+})
+
+test("the sender's app: whole names only, the exact id first, hidden entries never", () => {
+  const e = (id, name, startupClass = "", noDisplay = false) => ({ id, name, startupClass, noDisplay })
+  const find = (list, app, source = app) => M.findApp(list, M.toRow(raw("x", app, 1, { source })))
+  assert.strictEqual(find([e("Chat", "Chat", "chrome-chat.example.com__-Default"), e("chat", "Chat")], "chat"), "chat")
+  assert.strictEqual(find([e("com.example.Browser", "Google Chrome", "", true), e("google-chrome", "Google Chrome")], "Google Chrome"), "google-chrome")
+  assert.strictEqual(find([e("org.telegram.desktop", "Telegram", "Telegram Desktop")], "Telegram Desktop"), "org.telegram.desktop")
+  assert.strictEqual(find([e("slackline", "Slackline")], "Slack"), "")
+  assert.strictEqual(find([e("chat", "Chat")], "notify-send"), "")
+  assert.strictEqual(M.findApp(undefined, { app: "Chat" }), "")
 })

@@ -11,7 +11,7 @@ import "Model.js" as Model
 // times without any text. A command stored in a notification is never run.
 //
 //   bar icon : left click opens the list, right click turns Do not disturb on or off
-//   row      : click goes to the app that sent it; a stack or a system alert opens instead (Enter)
+//   row      : click goes to the app that sent it, or opens it when it has no window; a stack or a system alert opens instead (Enter)
 //   keys     : Up, Down, Left / Right (fold, or show less / all), x or Delete (clear), / (search), u (undo)
 Panel {
   id: root
@@ -35,6 +35,8 @@ Panel {
   property bool searching: false
   property string query: ""
   property string cursor: ""
+  // Held from the start: the first read of the list starts a scan and gives nothing yet.
+  readonly property var apps: DesktopEntries.applications.values
   property string missing: ""
   property bool dndFailed: false
 
@@ -148,6 +150,18 @@ Panel {
     else if (item.system || item.redacted || item.app === "") fold(item, !full[item.id])
     else if (!windows.running) { windows.target = item; windows.running = true }
   }
+  // No window to go to: start the app, which also brings back one that only sits in the tray.
+  // What runs is the installed launcher that carries the sender's name, never anything the sender wrote.
+  function launch(item) {
+    var id = Model.findApp(apps, item)
+    if (id === "") {
+      missing = item.id
+      missingTimer.restart()
+      return
+    }
+    close()
+    Quickshell.execDetached(["uwsm-app", "--", "gtk-launch", id + ".desktop"].concat(item.site ? ["https://" + item.site + "/"] : []))
+  }
   function toggleDnd() {
     if (dndSwitch.running) return
     dndFailed = false
@@ -165,11 +179,7 @@ Panel {
     stdout: StdioCollector { id: windowsOut; waitForEnd: true }
     onExited: Qt.callLater(function() {
       var address = Model.findWindow(windowsOut.text, windows.target)
-      if (address === "") {
-        root.missing = windows.target.id
-        missingTimer.restart()
-        return
-      }
+      if (address === "") { root.launch(windows.target); return }
       root.close()
       // The address is checked to be 0x and hex digits only.
       Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.focus({ window = "address:' + address + '" })'])

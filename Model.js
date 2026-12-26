@@ -254,3 +254,19 @@ function findWindow(json, row) {
       || (/^(chrome|brave|msedge|vivaldi)-/.test(c) && name.length === 1 && have.indexOf(name[0]) > 0)
   })
 }
+
+// The id of the installed app that sent the row, from Quickshell's desktop entries, or "". The whole
+// name has to match: first the id, then the window class, then the display name.
+function findApp(entries, row) {
+  var app = String(row.app || ""), want = app.toLowerCase()
+  if (want === "") return ""
+  var list = Array.prototype.filter.call(entries || [], function(e) { return e && e.id && !e.noDisplay })
+  function first(test) {
+    for (var i = 0; i < list.length; i++) if (test(list[i], String(list[i].id))) return String(list[i].id)
+    return ""
+  }
+  return first(function(e, id) { return id === app })
+    || first(function(e, id) { return id.toLowerCase() === want })
+    || first(function(e) { return String(e.startupClass || "").toLowerCase() === want })
+    || first(function(e) { return String(e.name || "").toLowerCase() === want })
+}
