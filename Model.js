@@ -128,13 +128,37 @@ function dayOf(ts, now) {
   return ts >= today ? "today" : ts >= yesterday ? "yesterday" : "earlier"
 }
 
+// Which drawing stands for a sender: a name from Glyphs.LINE_ICONS, or its first letter. Most apps send
+// no icon at all, so this goes by the name of the app or website.
+var KINDS = [
+  ["calendar", /calendar|agenda/], ["mail", /mail|outlook|thunderbird|geary|proton|\bhey\b/],
+  ["chat", /chat|slack|discord|telegram|signal|whatsapp|teams|element|matrix|messenger|zulip/],
+  ["code", /github|gitlab|bitbucket|codeberg|\bcode\b|\bcursor\b|\bzed\b/], ["music", /spotify|music|tidal|\bmpv\b|\bvlc\b/],
+  ["camera", /screenshot|satty|screen ?record|\bobs\b/], ["terminal", /terminal|ghostty|alacritty|kitty|\bfoot\b/],
+  ["folder", /files|nautilus|download|localsend|dropbox|\bdrive\b/]
+]
+function iconFor(row) {
+  if (row.fault) return "alert"
+  if (row.redacted) return "key"
+  if (row.system || !row.label) return "info"
+  var name = row.label.toLowerCase()
+  for (var i = 0; i < KINDS.length; i++) if (KINDS[i][1].test(name)) return KINDS[i][0]
+  if (BROWSERS.test(row.label)) return "globe"
+  // "app.example.com" is an E, not an A.
+  var parts = row.site ? row.site.split(".") : [row.label]
+  var letter = /[A-Za-z0-9\u00c0-\uffff]/.exec(parts[Math.max(0, parts.length - 2)])
+  return letter ? letter[0].toUpperCase() : "info"
+}
+
 // Sections, stacks and rows in drawing order. Two or more from one sender on one day share a stack;
-// a search and "needs attention" show everything apart. `open` maps a stack's id to true.
+// a search and what needs attention show everything apart. What needs attention leads without a label, and
+// a search has none at all. `first` and `last` mark the ends of each surface. `open` maps a stack's id to true.
 function layout(rows, memo, query, open, now) {
   var found = rows.filter(function(r) { return matches(r, query) }), out = []
   function section(name, list) {
     if (!list.length) return
-    out.push({ type: "section", id: "s:" + name, name: name })
+    if (name !== "attention" && !query.trim()) out.push({ type: "section", id: "s:" + name, name: name })
+    var from = out.length
     var by = {}
     list.forEach(function(r) { var l = r.label.toLowerCase(); if (l) (by[l] = by[l] || []).push(r) })
     var done = {}
@@ -151,7 +175,9 @@ function layout(rows, memo, query, open, now) {
         unread: unread(all, memo), fresh: unread(all, memo) > 0, expanded: open[id] === true })
       if (open[id]) all.forEach(function(x) { out.push(Object.assign({ depth: 1, fresh: fresh(x, memo) }, x)) })
     })
+    for (var i = from; i < out.length; i++) { out[i].first = i === from; out[i].last = i === out.length - 1 }
   }
+  if (query.trim()) { section("found", found); return out }
   section("attention", found.filter(function(r) { return r.fault }))
   ;["today", "yesterday", "earlier"].forEach(function(day) {
     section(day, found.filter(function(r) { return !r.fault && dayOf(r.ts, now) === day }))
@@ -227,4 +253,20 @@ function findWindow(json, row) {
     return have.join(" ") === want || have.join("") === name.join("") || (" " + have.join(" ")).slice(-want.length - 1) === " " + want
       || (/^(chrome|brave|msedge|vivaldi)-/.test(c) && name.length === 1 && have.indexOf(name[0]) > 0)
   })
+}
+
+// The id of the installed app that sent the row, from Quickshell's desktop entries, or "". The whole
+// name has to match: first the id, then the window class, then the display name.
+function findApp(entries, row) {
+  var app = String(row.app || ""), want = app.toLowerCase()
+  if (want === "") return ""
+  var list = Array.prototype.filter.call(entries || [], function(e) { return e && e.id && !e.noDisplay })
+  function first(test) {
+    for (var i = 0; i < list.length; i++) if (test(list[i], String(list[i].id))) return String(list[i].id)
+    return ""
+  }
+  return first(function(e, id) { return id === app })
+    || first(function(e, id) { return id.toLowerCase() === want })
+    || first(function(e) { return String(e.startupClass || "").toLowerCase() === want })
+    || first(function(e) { return String(e.name || "").toLowerCase() === want })
 }

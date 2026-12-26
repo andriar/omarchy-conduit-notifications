@@ -40,7 +40,7 @@
   "redacted.title": "Verification code",
   "redacted.body": "Omarchy does not keep the code.",
   "untitled": "No title",
-  "notopen": "%1 isn't open",
+  "notopen": "Can't find %1 to open",
   "cleared": {
     "one": "%1 notification cleared",
     "other": "%1 notifications cleared"
